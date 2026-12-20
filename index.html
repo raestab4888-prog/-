@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#24272b">
+<title>프리미엄 고속버스 단말기</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--orange:#f47713;--dark:#24272b;--blue:#b9d8e9;--paper:#dedfdb}
+*{box-sizing:border-box}body{margin:0;background:#17191c;color:#fff;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
+header{padding:14px 16px;background:var(--dark);border-bottom:4px solid var(--orange);display:flex;justify-content:space-between;align-items:center}
+h1{font-size:19px;margin:0;color:#ff922e}small{color:#c8c8c8}.wrap{max-width:760px;margin:auto;padding:12px}
+.panel{background:var(--paper);color:#202326;border-radius:10px;padding:12px;margin:10px 0}
+.tabs,.actions,.grid{display:grid;gap:7px}.tabs{grid-template-columns:repeat(3,1fr)}.actions{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(3,1fr)}
+button,input,select{font:inherit}button{border:0;border-radius:7px;padding:11px 8px;background:#45494e;color:#fff;font-weight:650;cursor:pointer}
+button.active{background:var(--orange)}button:disabled{opacity:.45}
+.seat{background:#c8c9c5;color:#202326;border:2px solid #aeb0ac;padding:12px 4px}
+.seat.selected{border-color:#a54e0b;background:#ffc16f}.seat.done{background:#e9a16b;border-color:#c8793d}.seat.booked{background:#a9cfe4;border-color:#659ab9}
+.field{width:100%;padding:11px;border:1px solid #999;border-radius:6px;margin:5px 0;color:#222;background:#fff}
+.status{background:#202b34;color:#fff;padding:16px;border-radius:7px;text-align:center;margin-top:10px}
+.status strong{font-size:25px;display:block}.muted{color:#565b60;font-size:12px}
+#reader{width:100%;max-width:420px;margin:10px auto;background:#fff;color:#222;border-radius:8px;overflow:hidden}
+#qr{display:flex;justify-content:center;padding:12px;background:white;min-height:150px}
+.tv{border:3px solid var(--orange);border-radius:12px;padding:8px;background:#24272b;margin-top:14px}
+.tv .panel{margin:0}.hidden{display:none!important}.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin:8px 0}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px}
+footer{text-align:center;color:#999;font-size:11px;padding:15px}
+</style>
+</head>
+<body>
+<header><h1>PREMIUM BUS</h1><small>21 SEATS · TEST</small></header>
+<main class="wrap">
+  <div class="tabs">
+    <button id="driverTab" class="active" onclick="setMode('driver')">운전사</button>
+    <button id="guestTab" onclick="setMode('guest')">손님</button>
+    <button id="tvTab" onclick="setMode('tv')">TV 화면</button>
+  </div>
+
+  <section id="driver" class="panel">
+    <div class="row"><b>승차 단말기 · 좌석현황</b><small id="clock"></small></div>
+    <div class="legend">
+      <span><i class="dot" style="background:#e9a16b"></i>탑승완료</span>
+      <span><i class="dot" style="background:#a9cfe4"></i>탑승예정</span>
+      <span><i class="dot" style="background:#c8c9c5"></i>잔여</span>
+    </div>
+    <div id="seats" class="grid"></div>
+    <div class="status" id="status"><strong id="statusTitle">승차 대기</strong><span id="statusText">QR 승차권을 스캔해줘</span></div>
+    <div class="actions" style="margin-top:10px">
+      <button class="active" onclick="startScan()">QR 스캔</button>
+      <button onclick="speakSelected()">안내방송</button>
+      <button onclick="cancelSeat()">승차취소</button>
+      <button onclick="manualCheck()">수동검표</button>
+      <button onclick="resetAll()">초기화</button>
+      <button onclick="showTrip()">운행정보</button>
+    </div>
+    <div id="reader" class="hidden"></div>
+    <p class="muted">카메라 스캔은 HTTPS 주소 또는 localhost에서 권한을 허용해야 작동해. 실제 카메라 연결 전에는 테스트 QR을 사용할 수 있어.</p>
+    <label>출발지 <input id="origin" class="field" value="서울경부"></label>
+    <label>도착지 <input id="destination" class="field" value="부산"></label>
+  </section>
+
+  <section id="guest" class="panel hidden">
+    <b>모바일 승차권</b>
+    <p class="muted">좌석을 선택하면 테스트용 QR 승차권이 만들어져.</p>
+    <select id="guestSeat" class="field"></select>
+    <input id="guestName" class="field" placeholder="승객 이름 (선택)">
+    <button class="active" style="width:100%" onclick="makeTicket()">QR 승차권 만들기</button>
+    <div id="qr"></div>
+    <div id="ticketInfo" class="muted" style="text-align:center"></div>
+  </section>
+
+  <section id="tv" class="hidden">
+    <div class="tv">
+      <div class="panel" id="tvMirror">
+        <div class="row"><b>PREMIUM BUS · 좌석현황</b><small>21 SEATS</small></div>
+        <div id="tvSeats" class="grid" style="margin-top:10px"></div>
+        <div class="status"><strong id="tvStatusTitle">승차 대기</strong><span id="tvStatusText">QR 승차권을 스캔해줘</span></div>
+      </div>
+    </div>
+    <p class="muted">이 화면은 같은 브라우저 안에서 단말기 화면을 복제하는 테스트 화면이야. 다른 기기와 실시간 동기화는 서버 연결 단계에서 추가할게.</p>
+  </section>
+</main>
+<footer>가상 프리미엄 고속버스 승차 시스템 · 시제품</footer>
+<script>
+let mode='driver', selected=1, completed=[], reserved=[], scanner=null, lastTicket=null;
+const $=id=>document.getElementById(id);
+function setMode(m){
+ mode=m; ['driver','guest','tv'].forEach(x=>$(x).classList.toggle('hidden',x!==m));
+ ['driverTab','guestTab','tvTab'].forEach((id,i)=>$(id).classList.toggle('active',['driver','guest','tv'][i]===m));
+ render();
+}
+function render(){
+ const make=(target)=>{ $(target).innerHTML=''; for(let n=1;n<=21;n++){
+  const b=document.createElement('button'); b.className='seat'+(completed.includes(n)?' done':reserved.includes(n)?' booked':selected===n?' selected':'');
+  b.textContent=n+'번'; b.onclick=()=>{selected=n;render();}; $(target).appendChild(b);
+ }};
+ make('seats'); make('tvSeats');
+ $('statusTitle').textContent=completed.includes(selected)?selected+'번 탑승완료':selected+'번 좌석';
+ $('statusText').textContent='탑승완료 '+completed.length+'석 · 예정 '+reserved.length+'석 · 잔여 '+(21-completed.length-reserved.length)+'석';
+ $('tvStatusTitle').textContent=$('statusTitle').textContent;
+ $('tvStatusText').textContent=$('statusText').textContent;
+ $('guestSeat').innerHTML='';
+ for(let n=1;n<=21;n++){let o=document.createElement('option');o.value=n;o.textContent=n+'번 좌석';$('guestSeat').appendChild(o);}
+ $('guestSeat').value=selected;
+}
+function announce(text){$('statusTitle').textContent=text;$('statusText').textContent='음성 안내';$('tvStatusTitle').textContent=text;$('tvStatusText').textContent=''; if('speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(text);u.lang='ko-KR';speechSynthesis.speak(u);} }
+function processTicket(raw){
+ let data; try{data=JSON.parse(raw)}catch(e){announce('유효하지 않은 승차권입니다');return;}
+ if(data.type!=='premium-bus-ticket'||!Number.isInteger(data.seat)||data.seat<1||data.seat>21){announce('유효하지 않은 승차권입니다');return;}
+ const n=data.seat; selected=n;
+ if(completed.includes(n)){announce('이미 탑승 처리된 좌석입니다');render();return;}
+ completed.push(n); reserved=reserved.filter(x=>x!==n); render(); announce(n+'번 좌석입니다');
+}
+async function startScan(){
+ $('reader').classList.remove('hidden');
+ if(!window.Html5Qrcode){alert('QR 스캔 모듈을 불러오지 못했어. 인터넷 연결을 확인해줘.');return;}
+ try{
+  if(!scanner) scanner=new Html5Qrcode('reader');
+  await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:230,height:230}},txt=>{scanner.stop().then(()=>{$('reader').classList.add('hidden');processTicket(txt)});},()=>{});
+ }catch(e){alert('카메라를 열 수 없어. 크롬에서 카메라 권한과 HTTPS 연결을 확인해줘.');}
+}
+function makeTicket(){
+ const n=Number($('guestSeat').value), name=$('guestName').value.trim();
+ const payload=JSON.stringify({type:'premium-bus-ticket',seat:n,name:name,code:'PB-'+Date.now()});
+ $('qr').innerHTML='';
+ if(window.QRCode)new QRCode($('qr'),{text:payload,width:210,height:210});
+ $('ticketInfo').textContent=n+'번 좌석 · '+(name||'승객')+' · 테스트 승차권';
+}
+function speakSelected(){announce(selected+'번 좌석입니다');}
+function cancelSeat(){completed=completed.filter(x=>x!==selected);reserved=reserved.filter(x=>x!==selected);render();announce(selected+'번 승차 취소');}
+function manualCheck(){if(completed.includes(selected)){announce('이미 탑승 처리된 좌석입니다');return;}completed.push(selected);reserved=reserved.filter(x=>x!==selected);render();announce(selected+'번 좌석입니다');}
+function resetAll(){if(confirm('탑승 기록을 모두 초기화할까?')){completed=[];reserved=[];selected=1;render();announce('초기화 완료');}}
+function showTrip(){announce($('origin').value+'에서 '+$('destination').value+' 방면 운행입니다');}
+$('clock').textContent=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+render();
+</script>
+</body></html>
